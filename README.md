@@ -1,109 +1,103 @@
-# Portal Web — Decanatura del Área de Ciencias y Artes del Hábitat (UPEA)
+# 2026_Pag_decanatura_artesyHabitad_2
 
-Portal institucional oficial de la **Decanatura del Área de Ciencias y Artes del Hábitat** de la Universidad Pública de El Alto (**`id_area: 6`**, **`institucion_id: 63`**), desarrollado con **Next.js 16 (App Router)**, **React 19**, **TypeScript** y **Tailwind CSS v4**.
+Portal web institucional de la **Decanatura del Área de Ciencias y Artes del Hábitat** de la **Universidad Pública de El Alto (UPEA)** (`id_area: 6`, `institucion_id: 63`), diseñado para reflejar la identidad académica y artística del área (que agrupa las carreras de **Arquitectura** y **Artes Plásticas**) consumiendo en tiempo real los servicios oficiales de la API de la UPEA.
 
----
-
-## 1. Tecnologías Principales
-
-- **Framework:** Next.js 16 (App Router + Turbopack)
-- **Lenguaje:** TypeScript
-- **Estilos y Temas:** Tailwind CSS v4 + `next-themes` (Modo Claro y Modo Oscuro)
-- **Iconografía:** `lucide-react`
-- **Sanitización HTML:** `isomorphic-dompurify` (`lib/sanitize.ts`)
+> **Nota de pruebas y despliegue:** Toda la arquitectura es 100% dinámica por ID de institución. Durante la fase de desarrollo y validación visual se probó con `NEXT_PUBLIC_INSTITUCION_ID=38` (Carrera de Psicología) debido a que cuenta con datos reales poblados en todos los endpoints. Para pasar a producción oficial de la Decanatura, basta con cambiar `NEXT_PUBLIC_INSTITUCION_ID=63` en las variables de entorno.
 
 ---
 
-## 2. Instalación y Configuración
+## Tecnologías y Versiones
 
-### Instalar dependencias
+| Tecnología | Versión | Uso principal |
+| :--- | :--- | :--- |
+| **Next.js** (App Router + Turbopack) | `16.5.1` (`^16.2.4`) | Framework full-stack SSR/SSG y Route Handlers |
+| **React / React DOM** | `19.2.5` | Interfaz de usuario y portales |
+| **TypeScript** | `5.7.3` | Tipado estricto en cliente, API y componentes |
+| **Tailwind CSS** | `4.2.0` | Estilos utilitarios y diseño responsivo |
+| **@google/model-viewer** | `^4.4.0` | Visualización interactiva de modelos 3D `.glb` (Blender) |
+| **GSAP + @gsap/react** | `^3.14.2` / `^2.1.2` | Animaciones editoriales y transiciones |
+| **Lenis** | `^1.3.11` | Scroll suave compatible con modales (`data-lenis-prevent`) |
+| **isomorphic-dompurify** | `^3.19.0` | Sanitización de HTML remoto contra XSS |
+| **Lucide React** | `^0.564.0` | Iconografía vectorial |
+| **Radix UI** | `1.x` / `2.x` | Primitivas accesibles de interfaz |
+
+---
+
+## Arquitectura y Consumo de Endpoints (API UPEA)
+
+El portal consume los microservicios oficiales de `https://apiadministrador.upea.bo/api/v2` a través de `lib/api.ts`:
+
+| Endpoint UPEA | Datos consumidos | Dónde se reflejan |
+| :--- | :--- | :--- |
+| `/institucionesPrincipal/{id}` | Nombre, siglas, logo, misión, visión, objetivos, reseña, historia, dirección, teléfonos, correos, redes sociales, organigrama, mapa y `colorinstitucion` | Cabecera, Portada, Galería, Estructura/Propósito, Sobre Nosotros, Contacto, Footer y Motor de Colores |
+| `/institucion/{id}/contenido` | `autoridad`, `portada`, `ubicacion` (coordenadas y horarios), `upea_videos` | Portada interactiva, Galería, Nuestras Autoridades, Contacto/Mapa y `/videos` |
+| `/institucion/{id}/recursos` | `upea_publicaciones`, `linksExternoInterno` | Inicio, `/publicaciones`, `/enlaces`, Cabecera y Contacto |
+| `/institucion/{id}/gacetaEventos` | `convocatorias` (convocatorias, comunicados, avisos), `upea_evento`, `cursos` (cursos y seminarios), `serviciosCarrera`, `ofertasAcademicas`, `upea_gaceta_universitaria` | Inicio (Comunicados y Eventos) y vistas `/convocatorias`, `/comunicados`, `/avisos`, `/eventos`, `/cursos`, `/seminarios`, `/servicios`, `/ofertas`, `/gacetas` |
+| `/public/area/carreras?id_area=6` | Carreras pertenecientes al Área de Ciencias y Artes del Hábitat | Inicio, `/carreras` y `/carreras/[id]` |
+
+### Proxy Interno de Seguridad
+- **`/api/upea/[...path]`** (`app/api/upea/[...path]/route.ts`): En el navegador, todas las peticiones a la API pasan por este Route Handler del servidor con una **lista blanca estricta de rutas `GET`**. El servidor adjunta el `Authorization: Bearer` desde `process.env.API_TOKEN`, por lo que el token **nunca se expone en el navegador**.
+- **`/api/documento`** (`app/api/documento/route.ts`): Proxy seguro para visualizar y descargar documentos PDF/organigramas con validación estricta de `https:` y lista blanca de hosts (`apiadministrador.upea.bo`, `archivosminio.upea.bo`) contra SSRF.
+
+---
+
+## Características Principales Implementadas
+
+- **Motor Dinámico de 3 Colores Institucionales**: Lee `colorinstitucion` (`color_primario`, `color_secundario`, `color_terciario`) desde la API y genera automáticamente matices claros, suaves, bordes y superficies oscuras mediante `color-mix()` aplicados a cabecera, menú móvil, portada, tarjetas, contacto, modales y pie de página.
+- **Portada Interactiva**:
+  - Medallón protagónico con el logo oficial de la institución.
+  - Fotos de portada provenientes de la API con caída automática una por una tipo **hoja de otoño** (vaivén pendular, inclinación 3D, aterrizaje separado sin apilamiento, arrastrables y clickeables).
+  - Modelos 3D de Blender (`iglesia_barroca_master.glb` y `Caballete_Artistico_Pintura.glb`) que giran continuamente siguiendo el movimiento del mouse y permiten rotación manual.
+- **Modal de Detalle Completo y Encuadre Inteligente**:
+  - `ContentDetailModal`: muestra la información completa (HTML sanitizado o texto), metadatos estructurados (fechas, horarios, lugar, costos, modalidad, cupos, carga horaria), galería de imágenes, zoom a pantalla completa para afiches y acciones directas (documentos, llamadas, WhatsApp).
+  - `SmartMediaFrame`: evita recortes en afiches verticales o cuadrados usando `object-contain` sobre fondo ambiental difuminado, con manejo seguro de imágenes faltantes.
+- **Cursor Artístico de Pincel (`BrushCursor`)**: Cursor personalizado de pincel en escritorio que dibuja un rastro suave de pintura en el color primario dinámico de la unidad y se desactiva automáticamente en celulares, tablets y campos de texto.
+- **Responsivo Completo**: Adaptado para celulares, tablets y escritorio en la portada, secciones del inicio, modales y páginas internas.
+
+---
+
+## Seguridad para Producción
+
+- `API_TOKEN` almacenado exclusivamente en el servidor (sin prefijo `NEXT_PUBLIC_`).
+- `.gitignore` configurado para excluir `.env`, `node_modules` y `.next`.
+- Sanitización de todo HTML remoto mediante `isomorphic-dompurify` (`lib/sanitize.ts`).
+- Cabeceras de seguridad configuradas en `next.config.mjs`: `Content-Security-Policy`, `Strict-Transport-Security` (HSTS en producción), `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `poweredByHeader: false` y `productionBrowserSourceMaps: false`.
+
+---
+
+## Configuración e Instalación
+
+### 1. Variables de entorno (`.env`)
+
+Crea un archivo `.env` en la raíz del proyecto:
+
+```env
+NEXT_PUBLIC_API_BASE_URL=https://apiadministrador.upea.bo
+NEXT_PUBLIC_API_V2=https://apiadministrador.upea.bo/api/v2
+
+# Token privado SOLO DE SERVIDOR (nunca usar prefijo NEXT_PUBLIC_)
+API_TOKEN=tu_token_aqui
+
+# 63 = Decanatura Área de Ciencias y Artes del Hábitat (producción)
+# 38 = Carrera de Psicología (pruebas con datos poblados)
+NEXT_PUBLIC_INSTITUCION_ID=63
+```
+
+### 2. Comandos
 
 ```bash
+# Instalar dependencias
 npm install
-```
 
-### Configurar variables de entorno
-
-Copia el archivo de ejemplo y configura las variables para la Decanatura del Área:
-
-```bash
-cp .env.copy .env
-```
-
-Variables principales en `.env`:
-
-- `NEXT_PUBLIC_API_BASE_URL=https://apiadministrador.upea.bo`
-- `NEXT_PUBLIC_API_V2=https://apiadministrador.upea.bo/api/v2`
-- `NEXT_PUBLIC_API_TOKEN=` *(Token Bearer si el entorno lo requiere)*
-- `NEXT_PUBLIC_INSTITUCION_ID=63` *(Decanatura Área de Ciencias y Artes del Hábitat)*
-
----
-
-## 3. Comandos Disponibles
-
-```bash
-# Servidor de desarrollo (http://localhost:3000)
+# Ejecutar en desarrollo
 npm run dev
 
-# Verificación de tipos TypeScript
+# Verificar tipos TypeScript
 npm run typecheck
 
-# Compilación para producción
+# Compilar para producción
 npm run build
 
-# Ejecutar en modo producción
-npm start
-
-
-# Auditoría de seguridad de dependencias
-npm audit
+# Iniciar servidor de producción
+npm run start
 ```
-
----
-
-## 4. Arquitectura y Módulos Clave
-
-### Motor de Colores Dinámicos y Modo Claro / Oscuro
-- Consume `Descripcion.colorinstitucion[0]` (`color_primario`, `color_secundario`, `color_terciario`) desde la API y los inyecta en `:root` mediante `applyInstitutionalColors` (`lib/api.ts`) y `ThemeBrandProvider` (`components/theme-brand-provider.tsx`).
-- Genera matices automáticos con `color-mix(in srgb, ...)` en `app/globals.css` (`--brand-surface`, `--brand-surface-card`, `--brand-primary-soft`, `--brand-secondary-soft`, `--brand-border`, `--brand-ink`, `--brand-muted`) y calcula el contraste WCAG (`--brand-on-primary` / `--brand-on-secondary`) con `getContrastTextColor`.
-- Selector de tema Sol/Luna (`components/theme-toggle.tsx`) integrado en el Navbar.
-
-### Hero Dinámico con 3 Variantes Aleatorias
-- Selección aleatoria en servidor en `app/page.tsx` (sin errores de hidratación) y soporte de prueba directa por URL:
-  - `/?hero=1` — **Variante 1 (`hero-variant-1.tsx`):** Logo protagonista flotante + burbujas interactivas en `<canvas>` (`hero-reveal-bubbles.tsx`) que revelan la fotografía nítida con física de colisiones y ondas expansivas.
-  - `/?hero=2` — **Variante 2 (`hero-variant-2.tsx`):** Split-screen editorial con tarjeta slider flotante.
-  - `/?hero=3` — **Variante 3 (`hero-variant-3.tsx`):** Carrusel a pantalla completa con panel *glassmorphism* izquierdo y logo flotante en el costado derecho.
-
-### Carreras Asociadas al Área (`/carreras` y `/carreras/[id]`)
-- `areaApi.getCarrerasDelArea(6)` (`lib/api.ts`) consulta `/public/area/carreras`, filtra exclusivamente `id_area === 6`, estado activo (`estado === 'A'`) excluyendo la propia Decanatura (`institucion_id !== 63`), y enriquece cada carrera con `Promise.allSettled` usando `/institucionesPrincipal/{id}`.
-- `resolveInstitutionLogo` normaliza URLs de `archivosminio.upea.bo` y rutas `/storage/imagenes/...`, con fallback automático a iniciales.
-- Vista de detalle `/carreras/[id]` (`components/carrera-detalle-view.tsx`) con Hero de portada, bloque de Historia, acordeones interactivos (Misión, Visión, Objetivos), Autoridades, enlaces externos, organigrama y mapa embebido.
-
-### Identidad, Organigrama y Contingencia 5xx
-- Sección **Identidad** (`components/about.tsx`) con animación tipo ensamble/rompecabezas al scroll y visor integrado para `institucion_organigrama` (soporta PDF en `<iframe>` e imagen).
-- Monitoreo de errores `502 / 5xx` (`ServerStatusBanner` en `components/server-status-banner.tsx`) con datos de respaldo en `lib/api.ts` para evitar pantallas en blanco ante caídas temporales del microservicio.
-- Cabeceras de seguridad y CSP configuradas en `next.config.mjs`.
-
----
-
-## 5. Estructura de Carpetas
-
-```text
-├── app/
-│   ├── carreras/           # Listado y detalle (/carreras/[id]) de carreras del Área 6
-│   ├── nosotros/           # Información institucional de la Decanatura
-│   ├── convocatorias/      # Convocatorias, comunicados, avisos, cursos, etc.
-│   ├── globals.css         # Tokens de marca, matices Light/Dark y animaciones
-│   ├── layout.tsx          # Layout raíz con ThemeBrandProvider y Navbar/Footer
-│   └── page.tsx            # Página de inicio (Hero aleatorio + secciones)
-├── components/
-│   ├── hero/               # Variantes 1, 2, 3, burbujas en canvas y piezas compartidas
-│   ├── navbar.tsx          # Barra de navegación principal + ThemeToggle
-│   ├── about.tsx           # Identidad institucional + visor de organigrama
-│   ├── carreras-section.tsx# Tarjetas de carreras del Área 6
-│   └── ...
-└── lib/
-    ├── api.ts              # Cliente HTTP, tipos, colores dinámicos y servicios del Área
-    └── sanitize.ts         # Sanitización HTML con DOMPurify
-```
-# 2026_Pag_decanatura_artesyHabitad_2
