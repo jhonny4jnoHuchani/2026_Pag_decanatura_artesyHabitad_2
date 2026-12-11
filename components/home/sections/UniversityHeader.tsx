@@ -138,20 +138,25 @@ function SocialLinks({ socials, mobile = false }: { socials: SocialItem[]; mobil
 
 export function UniversityHeader({ isHome = false }: { isHome?: boolean }) {
   const pathname = usePathname() || "/";
+  const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [institution, setInstitution] = useState<DescripcionInstitucion | null>(null);
   const [externalLinks, setExternalLinks] = useState<LinkExterno[]>([]);
   const dropdownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const isPathActive = (href?: string) => {
-    if (!href) return false;
+    if (!mounted || !href) return false;
     if (href === "/") return pathname === "/";
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
   const isGroupActive = (children?: NavChild[]) =>
-    Boolean(children?.some((child) => isPathActive(child.href)));
+    mounted && Boolean(children?.some((child) => isPathActive(child.href)));
 
   useEffect(() => {
     let mounted = true;
