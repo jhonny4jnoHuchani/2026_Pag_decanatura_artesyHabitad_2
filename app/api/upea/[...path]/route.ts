@@ -37,8 +37,8 @@ export async function GET(
     upstreamUrl.searchParams.set('id_area', idArea);
   }
 
-  // El token vive exclusivamente en el servidor (nunca se envía al navegador)
-  const serverToken = (process.env.API_TOKEN || '').trim();
+  // El token vive exclusivamente en el servidor (soporta API_TOKEN y fallback de transición)
+  const serverToken = (process.env.API_TOKEN || process.env.NEXT_PUBLIC_API_TOKEN || '').trim();
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
