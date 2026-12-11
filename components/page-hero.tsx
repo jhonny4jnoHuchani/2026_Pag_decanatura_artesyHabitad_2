@@ -428,27 +428,36 @@ export default function PageHero({ title, breadcrumb }: PageHeroProps) {
               />
             </div>
 
-            {/* Logo oficial a un costado */}
+            {/* Logo oficial a un costado (sin círculo/borde, con luz blanca de fondo y tamaño doble) */}
             <div className="self-start sm:self-center shrink-0">
-              <div
-                className="w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full bg-white/95 p-2.5 flex items-center justify-center shadow-2xl border-2"
-                style={{
-                  borderColor: 'var(--brand-primary, #e68600)',
-                  boxShadow:
-                    '0 14px 36px rgba(0,0,0,0.4), 0 0 0 6px color-mix(in srgb, var(--brand-primary, #e68600) 24%, transparent)',
-                }}
-              >
+              <div className="relative w-36 h-36 sm:w-44 sm:h-44 lg:w-52 lg:h-52 flex items-center justify-center">
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full pointer-events-none"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.38) 46%, transparent 74%)',
+                    filter: 'blur(18px)',
+                  }}
+                />
                 {showLogo ? (
                   <img
                     src={logoUrl!}
                     alt={`Logo oficial de ${institutionName}`}
-                    className="w-full h-full object-contain"
+                    className="relative z-10 w-full h-full object-contain"
+                    style={{
+                      filter:
+                        'drop-shadow(0 0 18px rgba(255,255,255,0.92)) drop-shadow(0 0 36px rgba(255,255,255,0.55))',
+                    }}
                     onError={() => setLogoFailed(true)}
                   />
                 ) : (
                   <span
-                    className="font-extrabold text-xl"
-                    style={{ color: 'var(--brand-secondary, #a75c06)' }}
+                    className="relative z-10 font-extrabold text-3xl sm:text-4xl"
+                    style={{
+                      color: 'var(--brand-secondary, #a75c06)',
+                      textShadow: '0 0 22px rgba(255,255,255,0.95)',
+                    }}
                   >
                     {initials}
                   </span>
@@ -568,27 +577,36 @@ export default function PageHero({ title, breadcrumb }: PageHeroProps) {
             </div>
           </div>
 
-          {/* Logo oficial a un costado */}
+          {/* Logo oficial a un costado (sin círculo/borde, con luz blanca de fondo y tamaño doble) */}
           <div className="self-start sm:self-center shrink-0">
-            <div
-              className="w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full bg-white/95 p-2.5 flex items-center justify-center shadow-xl border-2"
-              style={{
-                borderColor: 'var(--brand-primary, #e68600)',
-                boxShadow:
-                  '0 14px 32px rgba(24,18,12,0.2), 0 0 0 5px rgba(255,255,255,0.75)',
-              }}
-            >
+            <div className="relative w-36 h-36 sm:w-44 sm:h-44 lg:w-52 lg:h-52 flex items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full pointer-events-none"
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.42) 46%, transparent 74%)',
+                  filter: 'blur(18px)',
+                }}
+              />
               {showLogo ? (
                 <img
                   src={logoUrl!}
                   alt={`Logo oficial de ${institutionName}`}
-                  className="w-full h-full object-contain"
+                  className="relative z-10 w-full h-full object-contain"
+                  style={{
+                    filter:
+                      'drop-shadow(0 0 18px rgba(255,255,255,0.95)) drop-shadow(0 0 36px rgba(255,255,255,0.6))',
+                  }}
                   onError={() => setLogoFailed(true)}
                 />
               ) : (
                 <span
-                  className="font-extrabold text-xl"
-                  style={{ color: 'var(--brand-secondary, #a75c06)' }}
+                  className="relative z-10 font-extrabold text-3xl sm:text-4xl"
+                  style={{
+                    color: 'var(--brand-secondary, #a75c06)',
+                    textShadow: '0 0 22px rgba(255,255,255,0.95)',
+                  }}
                 >
                   {initials}
                 </span>
