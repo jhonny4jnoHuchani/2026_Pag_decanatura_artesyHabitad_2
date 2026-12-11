@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ComponentType } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Facebook, Globe, Menu, Twitter, X, Youtube } from "lucide-react";
 import { api, type DescripcionInstitucion, type LinkExterno } from "@/lib/api";
 
@@ -135,11 +137,21 @@ function SocialLinks({ socials, mobile = false }: { socials: SocialItem[]; mobil
 }
 
 export function UniversityHeader({ isHome = false }: { isHome?: boolean }) {
+  const pathname = usePathname() || "/";
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [institution, setInstitution] = useState<DescripcionInstitucion | null>(null);
   const [externalLinks, setExternalLinks] = useState<LinkExterno[]>([]);
   const dropdownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isPathActive = (href?: string) => {
+    if (!href) return false;
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  const isGroupActive = (children?: NavChild[]) =>
+    Boolean(children?.some((child) => isPathActive(child.href)));
 
   useEffect(() => {
     let mounted = true;
@@ -177,13 +189,13 @@ export function UniversityHeader({ isHome = false }: { isHome?: boolean }) {
       <header className={`university-header${isHome ? " is-home-header" : ""}`}>
         <div className="university-header-inner">
           <div className="university-main-row">
-            <a className="faculty-brand" href="/" aria-label={`UPEA, ${brandName}, inicio`}>
+            <Link className="faculty-brand" href="/" aria-label={`UPEA, ${brandName}, inicio`}>
               <span className="faculty-brand-wordmark">UPEA</span>
               <span className="faculty-brand-divider" aria-hidden="true" />
               <span className="faculty-brand-copy">
                 <strong>{brandName}</strong>
               </span>
-            </a>
+            </Link>
             <nav className="faculty-nav" aria-label="Navegación principal">
               {navLinks.map((item) =>
                 item.children ? (
@@ -195,7 +207,7 @@ export function UniversityHeader({ isHome = false }: { isHome?: boolean }) {
                     onFocus={() => openDropdown(item.label)}
                   >
                     <button
-                      className={`faculty-nav-trigger${activeDropdown === item.label ? " is-open" : ""}`}
+                      className={`faculty-nav-trigger${activeDropdown === item.label ? " is-open" : ""}${isGroupActive(item.children) ? " is-active" : ""}`}
                       type="button"
                       aria-expanded={activeDropdown === item.label}
                       onClick={() =>
@@ -207,21 +219,27 @@ export function UniversityHeader({ isHome = false }: { isHome?: boolean }) {
                     {activeDropdown === item.label && (
                       <div className="faculty-dropdown-panel">
                         {item.children.map((child) => (
-                          <a key={child.href} href={child.href}>
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            className={isPathActive(child.href) ? "is-active-child" : ""}
+                            onClick={closeMenu}
+                          >
                             {child.label}
-                          </a>
+                          </Link>
                         ))}
                       </div>
                     )}
                   </div>
                 ) : (
-                  <a
+                  <Link
                     key={item.href}
-                    href={item.href}
-                    className={item.label === "Inicio" ? "faculty-nav-current" : ""}
+                    href={item.href || "/"}
+                    className={isPathActive(item.href) ? "faculty-nav-current" : ""}
+                    onClick={closeMenu}
                   >
                     {item.label}
-                  </a>
+                  </Link>
                 )
               )}
             </nav>
@@ -271,18 +289,28 @@ export function UniversityHeader({ isHome = false }: { isHome?: boolean }) {
                   {activeDropdown === item.label && (
                     <div className="menu-nav-children">
                       {item.children.map((child) => (
-                        <a href={child.href} key={child.href} onClick={closeMenu}>
+                        <Link
+                          href={child.href}
+                          key={child.href}
+                          className={isPathActive(child.href) ? "is-active-child" : ""}
+                          onClick={closeMenu}
+                        >
                           {child.label}
-                        </a>
+                        </Link>
                       ))}
                     </div>
                   )}
                 </section>
               ) : (
-                <a onClick={closeMenu} href={item.href} key={item.href}>
+                <Link
+                  onClick={closeMenu}
+                  href={item.href || "/"}
+                  key={item.href}
+                  className={isPathActive(item.href) ? "is-active-mobile" : ""}
+                >
                   {item.label}
                   <sup>{String(index + 1).padStart(2, "0")}</sup>
-                </a>
+                </Link>
               )
             )}
             <a href="https://servicioadministrador.upea.bo/sign-in" onClick={closeMenu}>

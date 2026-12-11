@@ -1339,17 +1339,27 @@ html,body{overflow-x:clip}
 .is-home-header .faculty-nav a.faculty-nav-current:after,
 .faculty-nav a.faculty-nav-current:after{background:var(--brand-primary)}
 .faculty-nav-trigger:hover,
-.faculty-nav-trigger.is-open{
+.faculty-nav-trigger.is-open,
+.faculty-nav-trigger.is-active{
   background:color-mix(in srgb,var(--brand-primary) 16%,transparent);
   color:var(--brand-primary-light);
+}
+.faculty-nav-trigger.is-active{
+  position:relative;
+  box-shadow:inset 0 -2px 0 var(--brand-primary);
 }
 .faculty-dropdown-panel{
   background:var(--brand-surface-dark);
   border-color:color-mix(in srgb,var(--brand-primary) 30%,transparent);
 }
 .faculty-dropdown-panel a:hover,
-.faculty-dropdown-panel a:focus-visible{
+.faculty-dropdown-panel a:focus-visible,
+.faculty-dropdown-panel a.is-active-child{
   background:color-mix(in srgb,var(--brand-primary) 22%,transparent);
+  color:var(--brand-primary-light);
+}
+.menu-nav-children a.is-active-child,
+.menu-nav-list>a.is-active-mobile{
   color:var(--brand-primary-light);
 }
 .university-login,
