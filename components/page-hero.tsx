@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, Sparkles } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { api, resolveInstitutionLogo, utils } from '@/lib/api';
 
 interface PageHeroProps {
@@ -15,20 +15,254 @@ interface PageHeroProps {
   };
 }
 
-type HeroVariant = 'editorial' | 'showcase';
+type HeroVariant = 'shapes' | 'clear-cover';
+type TransitionMode = 'slide' | 'zoom' | 'wipe' | 'pan';
+
+const TRANSITION_MODES: TransitionMode[] = ['slide', 'zoom', 'wipe', 'pan'];
+
+interface GeoShape {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  angle: number;
+  va: number;
+  kind: 'circle' | 'square' | 'triangle' | 'diamond' | 'hex';
+  colorIdx: 0 | 1 | 2;
+  filled: boolean;
+}
+
+function GeometricPhysicsCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const kinds: GeoShape['kind'][] = ['circle', 'square', 'triangle', 'diamond', 'hex'];
+    let width = 0;
+    let height = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let shapes: GeoShape[] = [];
+
+    const readPalette = (): [string, string, string] => {
+      const style = getComputedStyle(document.documentElement);
+      const p = style.getPropertyValue('--brand-primary').trim() || '#e68600';
+      const s = style.getPropertyValue('--brand-secondary').trim() || '#a75c06';
+      const t = style.getPropertyValue('--brand-primary-light').trim() || '#f4c17a';
+      return [p, s, t];
+    };
+
+    const spawnShapes = (w: number, h: number) => {
+      const count = w < 640 ? 12 : 20;
+      shapes = Array.from({ length: count }, (_, idx) => {
+        const r = 13 + (idx % 4) * 6;
+        return {
+          x: r + Math.random() * Math.max(40, w - r * 2),
+          y: -r - Math.random() * (h * 1.4),
+          vx: (Math.random() - 0.5) * 90,
+          vy: 40 + Math.random() * 80,
+          r,
+          angle: Math.random() * Math.PI * 2,
+          va: (Math.random() - 0.5) * 2.8,
+          kind: kinds[idx % kinds.length],
+          colorIdx: (idx % 3) as 0 | 1 | 2,
+          filled: idx % 3 !== 0,
+        };
+      });
+    };
+
+    const resize = () => {
+      const parent = canvas.parentElement;
+      if (!parent) return;
+      const rect = parent.getBoundingClientRect();
+      width = Math.max(300, rect.width);
+      height = Math.max(160, rect.height);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (shapes.length === 0) spawnShapes(width, height);
+    };
+
+    resize();
+    const ro = new ResizeObserver(resize);
+    if (canvas.parentElement) ro.observe(canvas.parentElement);
+
+    const drawShape = (s: GeoShape, color: string) => {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.beginPath();
+
+      if (s.kind === 'circle') {
+        ctx.arc(0, 0, s.r, 0, Math.PI * 2);
+      } else if (s.kind === 'square') {
+        ctx.rect(-s.r * 0.82, -s.r * 0.82, s.r * 1.64, s.r * 1.64);
+      } else if (s.kind === 'diamond') {
+        ctx.moveTo(0, -s.r);
+        ctx.lineTo(s.r * 0.85, 0);
+        ctx.lineTo(0, s.r);
+        ctx.lineTo(-s.r * 0.85, 0);
+        ctx.closePath();
+      } else if (s.kind === 'triangle') {
+        for (let i = 0; i < 3; i++) {
+          const a = (i * Math.PI * 2) / 3 - Math.PI / 2;
+          const px = Math.cos(a) * s.r;
+          const py = Math.sin(a) * s.r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else {
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3;
+          const px = Math.cos(a) * s.r;
+          const py = Math.sin(a) * s.r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+
+      if (s.filled) {
+        ctx.globalAlpha = 0.34;
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.globalAlpha = 0.72;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = 0.78;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    const GRAVITY = 420;
+    const BOUNCE = 0.68;
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.032);
+      lastTime = now;
+
+      ctx.clearRect(0, 0, width, height);
+      const palette = readPalette();
+
+      // 1. Gravedad, paredes y rebote en el suelo
+      for (let i = 0; i < shapes.length; i++) {
+        const s = shapes[i];
+        s.vy += GRAVITY * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.angle += s.va * dt;
+
+        if (s.x - s.r < 0) {
+          s.x = s.r;
+          s.vx = Math.abs(s.vx) * 0.85;
+        } else if (s.x + s.r > width) {
+          s.x = width - s.r;
+          s.vx = -Math.abs(s.vx) * 0.85;
+        }
+
+        if (s.y + s.r > height - 2) {
+          s.y = height - 2 - s.r;
+          if (Math.abs(s.vy) > 45) {
+            s.vy = -Math.abs(s.vy) * BOUNCE;
+            s.vx *= 0.96;
+            s.va += s.vx * 0.015;
+          } else {
+            // Cada cierto tiempo vuelve a lanzar suavemente una figura desde arriba para mantener vida
+            if (Math.random() < 0.008) {
+              s.y = -s.r - 12;
+              s.x = s.r + Math.random() * Math.max(40, width - s.r * 2);
+              s.vy = 50 + Math.random() * 60;
+              s.vx = (Math.random() - 0.5) * 90;
+            } else {
+              s.vy = 0;
+              s.vx *= 0.94;
+              s.va *= 0.92;
+            }
+          }
+        }
+      }
+
+      // 2. Colisiones elásticas entre figuras geométricas
+      for (let i = 0; i < shapes.length; i++) {
+        const a = shapes[i];
+        for (let j = i + 1; j < shapes.length; j++) {
+          const b = shapes[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = a.r + b.r;
+
+          if (dist > 0.001 && dist < minDist) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const overlap = (minDist - dist) * 0.5;
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+            b.x += nx * overlap;
+            b.y += ny * overlap;
+
+            const rvx = b.vx - a.vx;
+            const rvy = b.vy - a.vy;
+            const velAlongNormal = rvx * nx + rvy * ny;
+            if (velAlongNormal < 0) {
+              const impulse = -(1 + 0.72) * velAlongNormal * 0.5;
+              a.vx -= impulse * nx;
+              a.vy -= impulse * ny;
+              b.vx += impulse * nx;
+              b.vy += impulse * ny;
+              a.va -= (nx * 1.4 - ny * 0.8) * 0.4;
+              b.va += (nx * 1.4 - ny * 0.8) * 0.4;
+            }
+          }
+        }
+      }
+
+      // 3. Dibujar
+      for (let i = 0; i < shapes.length; i++) {
+        drawShape(shapes[i], palette[shapes[i].colorIdx]);
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 w-full h-full pointer-events-none" />;
+}
 
 export default function PageHero({ title, breadcrumb }: PageHeroProps) {
   const [portadas, setPortadas] = useState<string[]>([]);
   const [activePortada, setActivePortada] = useState(0);
+  const [transitionMode, setTransitionMode] = useState<TransitionMode>('slide');
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [institutionName, setInstitutionName] = useState<string>('Universidad Pública de El Alto');
   const [initials, setInitials] = useState<string>('UPEA');
-  const [variant, setVariant] = useState<HeroVariant>('editorial');
+  const [variant, setVariant] = useState<HeroVariant>('clear-cover');
   const [logoFailed, setLogoFailed] = useState(false);
 
-  // Selección aleatoria entre las 2 variantes visuales al entrar a cada página interna
+  // Selección aleatoria entre las 2 variantes en cada visita/sección
   useEffect(() => {
-    setVariant(Math.random() < 0.5 ? 'editorial' : 'showcase');
+    setVariant(Math.random() < 0.5 ? 'shapes' : 'clear-cover');
   }, [title, breadcrumb]);
 
   useEffect(() => {
@@ -68,67 +302,46 @@ export default function PageHero({ title, breadcrumb }: PageHeroProps) {
     };
   }, []);
 
+  // Rota portadas cambiando el modo de transición dinámicamente
   useEffect(() => {
     if (portadas.length <= 1) return;
     const interval = setInterval(() => {
-      setActivePortada((prev) => (prev + 1) % portadas.length);
-    }, 5500);
+      setActivePortada((prev) => {
+        const next = (prev + 1) % portadas.length;
+        setTransitionMode(TRANSITION_MODES[next % TRANSITION_MODES.length]);
+        return next;
+      });
+    }, 4800);
     return () => clearInterval(interval);
   }, [portadas.length]);
 
-  const currentPortada = portadas[activePortada] || null;
+  const selectPortada = (idx: number) => {
+    setTransitionMode(TRANSITION_MODES[idx % TRANSITION_MODES.length]);
+    setActivePortada(idx);
+  };
+
   const showLogo = Boolean(logoUrl) && !logoFailed;
 
   // =========================================================================
-  // VARIANTE B: Showcase con ventana panorámica de portada dinámica + sello
+  // VARIANTE 1: Figuras geométricas cayendo y chocando entre sí
   // =========================================================================
-  if (variant === 'showcase') {
+  if (variant === 'shapes') {
     return (
       <section
         className="relative text-white border-b-2 overflow-hidden"
         style={{
-          backgroundColor: 'var(--brand-surface-dark, #171816)',
+          background:
+            'linear-gradient(125deg, var(--brand-surface-dark, #161412) 0%, color-mix(in srgb, var(--brand-secondary, #a75c06) 28%, var(--brand-surface-dark, #161412)) 100%)',
           borderColor: 'var(--brand-primary, #e68600)',
         }}
       >
-        {/* Fondo sutil con portadas difuminadas y haz de color institucional */}
-        <div className="absolute inset-0 pointer-events-none z-0">
-          {portadas.map((portada, idx) => (
-            <img
-              key={`${portada}-${idx}`}
-              src={portada}
-              alt=""
-              aria-hidden="true"
-              className={`absolute inset-0 w-full h-full object-cover scale-105 transition-opacity duration-1000 ${
-                idx === activePortada ? 'opacity-20' : 'opacity-0'
-              }`}
-              style={{ filter: 'blur(6px)' }}
-            />
-          ))}
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                'linear-gradient(120deg, var(--brand-surface-dark, #141210) 15%, color-mix(in srgb, var(--brand-secondary, #a75c06) 36%, #141210) 65%, var(--brand-surface-dark, #141210) 100%)',
-              opacity: 0.9,
-            }}
-          />
-          <div
-            className="absolute inset-0 opacity-[0.07]"
-            style={{
-              backgroundImage:
-                'linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)',
-              backgroundSize: '48px 48px',
-            }}
-          />
-        </div>
+        <GeometricPhysicsCanvas />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12 lg:py-14">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-center">
-            {/* Bloque izquierdo: sello institucional + título */}
-            <div className="md:col-span-7 flex flex-col gap-3">
-              <nav aria-label="Breadcrumb">
-                <ol className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs text-stone-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="max-w-2xl">
+              <nav aria-label="Breadcrumb" className="mb-3">
+                <ol className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/35 backdrop-blur-sm border border-white/15 text-xs text-stone-200">
                   <li>
                     <Link href="/" className="hover:text-white transition-colors font-medium">
                       Inicio
@@ -147,92 +360,47 @@ export default function PageHero({ title, breadcrumb }: PageHeroProps) {
                 </ol>
               </nav>
 
-              <div className="flex items-center gap-4 mt-1">
-                <div
-                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/95 p-2 flex items-center justify-center shrink-0 shadow-xl border-2"
-                  style={{ borderColor: 'var(--brand-primary, #e68600)' }}
-                >
-                  {showLogo ? (
-                    <img
-                      src={logoUrl!}
-                      alt={`Logo de ${institutionName}`}
-                      className="w-full h-full object-contain"
-                      onError={() => setLogoFailed(true)}
-                    />
-                  ) : (
-                    <span
-                      className="font-extrabold text-lg"
-                      style={{ color: 'var(--brand-secondary, #a75c06)' }}
-                    >
-                      {initials}
-                    </span>
-                  )}
-                </div>
+              <span
+                className="text-[11px] sm:text-xs uppercase tracking-[0.22em] font-bold block mb-1.5"
+                style={{ color: 'var(--brand-primary-light, #f4c17a)' }}
+              >
+                Universidad Pública de El Alto · {institutionName}
+              </span>
 
-                <div className="min-w-0">
-                  <span
-                    className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.2em] font-bold mb-1"
-                    style={{ color: 'var(--brand-primary-light, #f4c17a)' }}
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    {institutionName} · UPEA
-                  </span>
-                  <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-[1.05] break-words">
-                    {title}
-                  </h1>
-                </div>
-              </div>
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight drop-shadow-sm">
+                {title}
+              </h1>
+
+              <span
+                className="block h-1 w-20 rounded-full mt-4"
+                style={{ backgroundColor: 'var(--brand-primary, #e68600)' }}
+              />
             </div>
 
-            {/* Bloque derecho: ventana panorámica de portada dinámica */}
-            <div className="md:col-span-5">
+            {/* Logo oficial a un costado */}
+            <div className="self-start sm:self-center shrink-0">
               <div
-                className="relative h-36 sm:h-40 rounded-2xl overflow-hidden border shadow-2xl bg-black/40"
-                style={{ borderColor: 'color-mix(in srgb, var(--brand-primary, #e68600) 50%, transparent)' }}
+                className="w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full bg-white/95 p-2.5 flex items-center justify-center shadow-2xl border-2"
+                style={{
+                  borderColor: 'var(--brand-primary, #e68600)',
+                  boxShadow:
+                    '0 14px 36px rgba(0,0,0,0.4), 0 0 0 6px color-mix(in srgb, var(--brand-primary, #e68600) 24%, transparent)',
+                }}
               >
-                {currentPortada ? (
-                  portadas.map((portada, idx) => (
-                    <img
-                      key={`card-${portada}-${idx}`}
-                      src={portada}
-                      alt={`Portada ${idx + 1}`}
-                      className={`absolute inset-0 w-full h-full object-cover transition-all duration-1000 ${
-                        idx === activePortada ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
-                      }`}
-                    />
-                  ))
+                {showLogo ? (
+                  <img
+                    src={logoUrl!}
+                    alt={`Logo oficial de ${institutionName}`}
+                    className="w-full h-full object-contain"
+                    onError={() => setLogoFailed(true)}
+                  />
                 ) : (
-                  <div
-                    className="w-full h-full flex items-center justify-center text-xs uppercase tracking-widest text-white/70"
-                    style={{
-                      background:
-                        'linear-gradient(135deg, var(--brand-primary, #e68600), var(--brand-secondary, #a75c06))',
-                    }}
+                  <span
+                    className="font-extrabold text-xl"
+                    style={{ color: 'var(--brand-secondary, #a75c06)' }}
                   >
-                    {institutionName}
-                  </div>
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-
-                {portadas.length > 1 && (
-                  <div className="absolute bottom-2.5 right-3 z-10 flex items-center gap-1.5">
-                    {portadas.map((_, idx) => (
-                      <button
-                        key={`dot-b-${idx}`}
-                        type="button"
-                        onClick={() => setActivePortada(idx)}
-                        aria-label={`Ver portada ${idx + 1}`}
-                        className="h-1.5 rounded-full transition-all cursor-pointer"
-                        style={{
-                          width: idx === activePortada ? '22px' : '7px',
-                          backgroundColor:
-                            idx === activePortada
-                              ? 'var(--brand-primary, #e68600)'
-                              : 'rgba(255,255,255,0.55)',
-                        }}
-                      />
-                    ))}
-                  </div>
+                    {initials}
+                  </span>
                 )}
               </div>
             </div>
@@ -243,64 +411,95 @@ export default function PageHero({ title, breadcrumb }: PageHeroProps) {
   }
 
   // =========================================================================
-  // VARIANTE A: Editorial con medallón circular de logo y transición de portadas
+  // VARIANTE 2: Portada clara y nítida (sin velo negro oscuro) + logo a un costado
+  //             + distintos modos de transición (slide, zoom, wipe, pan)
   // =========================================================================
+  const getSlideStyle = (isActive: boolean): React.CSSProperties => {
+    if (transitionMode === 'slide') {
+      return {
+        opacity: isActive ? 1 : 0,
+        transform: isActive ? 'translateX(0%)' : 'translateX(6%)',
+        transition: 'opacity 700ms ease, transform 900ms cubic-bezier(0.22, 1, 0.36, 1)',
+      };
+    }
+    if (transitionMode === 'zoom') {
+      return {
+        opacity: isActive ? 1 : 0,
+        transform: isActive ? 'scale(1)' : 'scale(1.12)',
+        transition: 'opacity 750ms ease, transform 1100ms cubic-bezier(0.22, 1, 0.36, 1)',
+      };
+    }
+    if (transitionMode === 'wipe') {
+      return {
+        opacity: isActive ? 1 : 0,
+        clipPath: isActive ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)',
+        transition: 'clip-path 850ms cubic-bezier(0.77, 0, 0.175, 1), opacity 600ms ease',
+      };
+    }
+    // pan
+    return {
+      opacity: isActive ? 1 : 0,
+      transform: isActive ? 'translateY(0%) scale(1.02)' : 'translateY(-5%) scale(1.06)',
+      transition: 'opacity 750ms ease, transform 1000ms ease-out',
+    };
+  };
+
   return (
     <section
-      className="relative text-white border-b-2 overflow-hidden"
+      className="relative border-b-2 overflow-hidden"
       style={{
-        backgroundColor: 'var(--brand-surface-dark, #171816)',
+        backgroundColor: 'var(--brand-surface-paper, #f6f4ef)',
         borderColor: 'var(--brand-primary, #e68600)',
       }}
     >
-      {/* Portadas dinámicas con crossfade */}
-      {portadas.length > 0 && (
-        <div className="absolute inset-0 pointer-events-none z-0">
-          {portadas.map((portada, idx) => (
+      {/* Portada clara y nítida con transiciones variadas */}
+      <div className="absolute inset-0 pointer-events-none z-0">
+        {portadas.length > 0 ? (
+          portadas.map((portada, idx) => (
             <img
-              key={`${portada}-${idx}`}
+              key={`clear-${portada}-${idx}`}
               src={portada}
               alt=""
               aria-hidden="true"
-              className={`absolute inset-0 w-full h-full object-cover transition-all duration-1000 ${
-                idx === activePortada ? 'opacity-35 scale-100' : 'opacity-0 scale-105'
-              }`}
+              className="absolute inset-0 w-full h-full object-cover"
+              style={getSlideStyle(idx === activePortada)}
             />
-          ))}
+          ))
+        ) : (
           <div
             className="absolute inset-0"
             style={{
               background:
-                'linear-gradient(95deg, var(--brand-surface-dark, #141210) 0%, color-mix(in srgb, var(--brand-surface-dark, #141210) 84%, transparent) 58%, color-mix(in srgb, var(--brand-secondary, #a75c06) 45%, #141210) 100%)',
+                'linear-gradient(120deg, var(--brand-primary-soft, #fdf3e3), var(--brand-surface-band, #efe9de))',
             }}
           />
-        </div>
-      )}
+        )}
 
-      {/* Línea vertical decorativa de acento */}
-      <div
-        className="absolute left-0 top-0 bottom-0 w-1.5 z-10"
-        style={{
-          background:
-            'linear-gradient(180deg, var(--brand-primary, #e68600), var(--brand-secondary, #a75c06))',
-        }}
-      />
+        {/* Degradado claro lateral solo para legibilidad del texto, dejando la foto nítida y luminosa */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(255,253,249,0.92) 0%, rgba(255,253,249,0.72) 42%, rgba(255,253,249,0.12) 78%, rgba(255,253,249,0.04) 100%)',
+          }}
+        />
+      </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12 lg:py-14">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="max-w-2xl">
             <nav aria-label="Breadcrumb" className="mb-3">
-              <ol className="inline-flex items-center gap-2 text-xs sm:text-sm text-stone-300">
+              <ol className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/85 backdrop-blur-sm border border-stone-200/90 text-xs text-stone-700 shadow-xs">
                 <li>
-                  <Link href="/" className="hover:text-white transition-colors font-medium">
+                  <Link href="/" className="hover:text-stone-950 transition-colors font-semibold">
                     Inicio
                   </Link>
                 </li>
-                <li className="flex items-center gap-2">
-                  <ChevronRight className="w-3.5 h-3.5 opacity-65" />
+                <li className="flex items-center gap-1.5">
+                  <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
                   <span
-                    className="font-semibold"
-                    style={{ color: 'var(--brand-primary-light, #f4c17a)' }}
+                    className="font-bold"
+                    style={{ color: 'var(--brand-secondary, #a75c06)' }}
                     aria-current="page"
                   >
                     {breadcrumb}
@@ -310,13 +509,13 @@ export default function PageHero({ title, breadcrumb }: PageHeroProps) {
             </nav>
 
             <span
-              className="text-[11px] sm:text-xs uppercase tracking-[0.22em] font-bold block mb-1.5"
-              style={{ color: 'var(--brand-primary-light, #f4c17a)' }}
+              className="text-[11px] sm:text-xs uppercase tracking-[0.22em] font-extrabold block mb-1.5"
+              style={{ color: 'var(--brand-secondary, #a75c06)' }}
             >
               Universidad Pública de El Alto · {institutionName}
             </span>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-stone-900 tracking-tight leading-tight">
               {title}
             </h1>
 
@@ -326,20 +525,20 @@ export default function PageHero({ title, breadcrumb }: PageHeroProps) {
                 style={{ backgroundColor: 'var(--brand-primary, #e68600)' }}
               />
               {portadas.length > 1 && (
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 backdrop-blur-sm border border-stone-200/80">
                   {portadas.map((_, idx) => (
                     <button
-                      key={`dot-a-${idx}`}
+                      key={`dot-clear-${idx}`}
                       type="button"
-                      onClick={() => setActivePortada(idx)}
+                      onClick={() => selectPortada(idx)}
                       aria-label={`Ver portada ${idx + 1}`}
-                      className="h-1.5 rounded-full transition-all cursor-pointer"
+                      className="h-2 rounded-full transition-all cursor-pointer"
                       style={{
-                        width: idx === activePortada ? '20px' : '6px',
+                        width: idx === activePortada ? '20px' : '8px',
                         backgroundColor:
                           idx === activePortada
                             ? 'var(--brand-primary, #e68600)'
-                            : 'rgba(255,255,255,0.4)',
+                            : 'rgba(48,43,54,0.28)',
                       }}
                     />
                   ))}
@@ -348,14 +547,14 @@ export default function PageHero({ title, breadcrumb }: PageHeroProps) {
             </div>
           </div>
 
-          {/* Medallón circular con el logo oficial */}
-          <div className="flex items-center gap-4 self-start sm:self-center shrink-0">
+          {/* Logo oficial a un costado */}
+          <div className="self-start sm:self-center shrink-0">
             <div
-              className="relative w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full bg-white/95 p-2.5 flex items-center justify-center shadow-2xl border-2"
+              className="w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full bg-white/95 p-2.5 flex items-center justify-center shadow-xl border-2"
               style={{
                 borderColor: 'var(--brand-primary, #e68600)',
                 boxShadow:
-                  '0 14px 36px rgba(0,0,0,0.45), 0 0 0 6px color-mix(in srgb, var(--brand-primary, #e68600) 24%, transparent)',
+                  '0 14px 32px rgba(24,18,12,0.2), 0 0 0 5px rgba(255,255,255,0.75)',
               }}
             >
               {showLogo ? (
