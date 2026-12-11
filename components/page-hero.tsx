@@ -322,20 +322,71 @@ export default function PageHero({ title, breadcrumb }: PageHeroProps) {
 
   const showLogo = Boolean(logoUrl) && !logoFailed;
 
+  const getSlideStyle = (isActive: boolean): React.CSSProperties => {
+    if (transitionMode === 'slide') {
+      return {
+        opacity: isActive ? 1 : 0,
+        transform: isActive ? 'translateX(0%)' : 'translateX(6%)',
+        transition: 'opacity 700ms ease, transform 900ms cubic-bezier(0.22, 1, 0.36, 1)',
+      };
+    }
+    if (transitionMode === 'zoom') {
+      return {
+        opacity: isActive ? 1 : 0,
+        transform: isActive ? 'scale(1)' : 'scale(1.12)',
+        transition: 'opacity 750ms ease, transform 1100ms cubic-bezier(0.22, 1, 0.36, 1)',
+      };
+    }
+    if (transitionMode === 'wipe') {
+      return {
+        opacity: isActive ? 1 : 0,
+        clipPath: isActive ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)',
+        transition: 'clip-path 850ms cubic-bezier(0.77, 0, 0.175, 1), opacity 600ms ease',
+      };
+    }
+    return {
+      opacity: isActive ? 1 : 0,
+      transform: isActive ? 'translateY(0%) scale(1.02)' : 'translateY(-5%) scale(1.06)',
+      transition: 'opacity 750ms ease, transform 1000ms ease-out',
+    };
+  };
+
   // =========================================================================
-  // VARIANTE 1: Figuras geométricas cayendo y chocando entre sí
+  // VARIANTE 1: Portadas de fondo + figuras geométricas cayendo y chocando
   // =========================================================================
   if (variant === 'shapes') {
     return (
       <section
         className="relative text-white border-b-2 overflow-hidden"
         style={{
-          background:
-            'linear-gradient(125deg, var(--brand-surface-dark, #161412) 0%, color-mix(in srgb, var(--brand-secondary, #a75c06) 28%, var(--brand-surface-dark, #161412)) 100%)',
+          backgroundColor: 'var(--brand-surface-dark, #161412)',
           borderColor: 'var(--brand-primary, #e68600)',
         }}
       >
-        <GeometricPhysicsCanvas />
+        {/* Portadas dinámicas de la API de fondo */}
+        <div className="absolute inset-0 pointer-events-none z-0">
+          {portadas.map((portada, idx) => (
+            <img
+              key={`shapes-bg-${portada}-${idx}`}
+              src={portada}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover"
+              style={getSlideStyle(idx === activePortada)}
+            />
+          ))}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(105deg, rgba(16,14,12,0.82) 0%, rgba(16,14,12,0.56) 52%, rgba(16,14,12,0.34) 100%)',
+            }}
+          />
+        </div>
+
+        <div className="absolute inset-0 z-[1] pointer-events-none">
+          <GeometricPhysicsCanvas />
+        </div>
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12 lg:py-14">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
@@ -414,36 +465,6 @@ export default function PageHero({ title, breadcrumb }: PageHeroProps) {
   // VARIANTE 2: Portada clara y nítida (sin velo negro oscuro) + logo a un costado
   //             + distintos modos de transición (slide, zoom, wipe, pan)
   // =========================================================================
-  const getSlideStyle = (isActive: boolean): React.CSSProperties => {
-    if (transitionMode === 'slide') {
-      return {
-        opacity: isActive ? 1 : 0,
-        transform: isActive ? 'translateX(0%)' : 'translateX(6%)',
-        transition: 'opacity 700ms ease, transform 900ms cubic-bezier(0.22, 1, 0.36, 1)',
-      };
-    }
-    if (transitionMode === 'zoom') {
-      return {
-        opacity: isActive ? 1 : 0,
-        transform: isActive ? 'scale(1)' : 'scale(1.12)',
-        transition: 'opacity 750ms ease, transform 1100ms cubic-bezier(0.22, 1, 0.36, 1)',
-      };
-    }
-    if (transitionMode === 'wipe') {
-      return {
-        opacity: isActive ? 1 : 0,
-        clipPath: isActive ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)',
-        transition: 'clip-path 850ms cubic-bezier(0.77, 0, 0.175, 1), opacity 600ms ease',
-      };
-    }
-    // pan
-    return {
-      opacity: isActive ? 1 : 0,
-      transform: isActive ? 'translateY(0%) scale(1.02)' : 'translateY(-5%) scale(1.06)',
-      transition: 'opacity 750ms ease, transform 1000ms ease-out',
-    };
-  };
-
   return (
     <section
       className="relative border-b-2 overflow-hidden"
