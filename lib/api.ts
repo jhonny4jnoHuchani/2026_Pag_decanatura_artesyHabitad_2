@@ -65,9 +65,16 @@ const apiClient = {
       ? `/api/upea${normalizedEndpoint}`
       : `${this.baseUrl}${normalizedEndpoint}`;
 
+    const ssrOrigin = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/+$/, '');
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      ...(!isBrowser && SERVER_API_TOKEN ? { Authorization: `Bearer ${SERVER_API_TOKEN}` } : {}),
+      ...(!isBrowser
+        ? {
+            Origin: ssrOrigin,
+            Referer: `${ssrOrigin}/`,
+            ...(SERVER_API_TOKEN ? { Authorization: `Bearer ${SERVER_API_TOKEN}` } : {}),
+          }
+        : {}),
       ...(options?.headers as Record<string, string> | undefined),
     };
 

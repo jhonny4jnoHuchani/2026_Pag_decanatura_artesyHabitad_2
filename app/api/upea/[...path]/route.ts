@@ -39,9 +39,18 @@ export async function GET(
 
   // El token vive exclusivamente en el servidor (soporta API_TOKEN y fallback de transición)
   const serverToken = (process.env.API_TOKEN || process.env.NEXT_PUBLIC_API_TOKEN || '').trim();
+  const origin =
+    request.headers.get('origin') ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    incomingUrl.origin ||
+    'http://localhost:3000';
+  const referer = request.headers.get('referer') || `${origin.replace(/\/+$/, '')}/`;
+
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
+    Origin: origin,
+    Referer: referer,
   };
   if (serverToken) {
     headers.Authorization = `Bearer ${serverToken}`;
