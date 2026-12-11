@@ -8,13 +8,14 @@ export default function ServerStatusBanner() {
   const [status, setStatus] = useState<ServerStatus>({ isError: false });
   const [dismissed, setDismissed] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [countdown, setCountdown] = useState(15);
 
   useEffect(() => {
-    // Suscribirse a cambios de estado del servidor
     const unsubscribe = serverStatus.subscribe((newStatus) => {
       setStatus(newStatus);
       if (newStatus.isError) {
-        setDismissed(false); // Reactivar si vuelve a fallar
+        setDismissed(false);
+        setCountdown(15);
       }
     });
 
@@ -30,9 +31,25 @@ export default function ServerStatusBanner() {
     } catch (err) {
       console.warn('Reintento de conexión fallido:', err);
     } finally {
+      setCountdown(15);
       setTimeout(() => setRetrying(false), 600);
     }
   };
+
+  // Reintento automático cada 15 segundos mientras el servidor siga reportando error
+  useEffect(() => {
+    if (!status.isError || dismissed || retrying) return;
+    const timer = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          void handleRetry();
+          return 15;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [status.isError, dismissed, retrying]);
 
   if (!status.isError || dismissed) {
     return null;
@@ -80,7 +97,7 @@ export default function ServerStatusBanner() {
             title="Verificar si el servidor ya fue levantado"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${retrying ? 'animate-spin' : ''}`} />
-            <span>{retrying ? 'Comprobando...' : 'Reintentar'}</span>
+            <span>{retrying ? 'Comprobando...' : `Reintentar (${countdown}s)`}</span>
           </button>
 
           <button

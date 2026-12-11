@@ -78,48 +78,70 @@ const apiClient = {
       ...(options?.headers as Record<string, string> | undefined),
     };
 
-    try {
-      const fetchOptions: RequestInit = {
-        ...options,
-        headers,
-      };
-      if (!fetchOptions.cache && !fetchOptions.next) {
-        fetchOptions.cache = 'no-store';
-      }
+    const MAX_RETRIES = 2;
+    const RETRY_DELAYS_MS = [1000, 2200];
 
-      const response = await fetch(url, fetchOptions);
+    let lastError: unknown = null;
+    let lastStatusCode: number | undefined;
 
-      if (!response.ok) {
-        // Capturar errores 500, 502, 503, 504 u otros de la rama 5xx
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+      try {
+        const fetchOptions: RequestInit = {
+          ...options,
+          headers,
+        };
+        if (!fetchOptions.cache && !fetchOptions.next) {
+          fetchOptions.cache = 'no-store';
+        }
+
+        const response = await fetch(url, fetchOptions);
+
+        if (response.ok) {
+          if (currentServerStatus.isError) {
+            serverStatus.set({ isError: false });
+          }
+          return (await response.json()) as Promise<T>;
+        }
+
+        lastStatusCode = response.status;
+        const isRetryable = response.status >= 500 || response.status === 429 || response.status === 408;
+
+        if (isRetryable && attempt < MAX_RETRIES) {
+          await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+          continue;
+        }
+
         if (response.status >= 500 && response.status < 600) {
           serverStatus.set({
             isError: true,
             statusCode: response.status,
             endpoint: url,
-            message: `El microservicio central respondió con error HTTP ${response.status} (${response.statusText || 'Error de servidor'}). El administrador restablecerá el servicio.`,
+            message: `El microservicio central respondió con error HTTP ${response.status} (${response.statusText || 'Error de servidor'}).`,
             timestamp: Date.now(),
           });
         }
         throw new Error(`Error ${response.status}: ${response.statusText}`);
+      } catch (err: any) {
+        lastError = err;
+        // Si ya tenemos código HTTP 4xx no reintentable (ej. 401/403/404), no reintentar
+        if (lastStatusCode && lastStatusCode >= 400 && lastStatusCode < 500 && lastStatusCode !== 408 && lastStatusCode !== 429) {
+          throw err;
+        }
+        if (attempt < MAX_RETRIES) {
+          await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+          continue;
+        }
       }
-
-      // Si la respuesta fue exitosa y estábamos en estado de error, se restablece
-      if (currentServerStatus.isError) {
-        serverStatus.set({ isError: false });
-      }
-
-      return (await response.json()) as Promise<T>;
-    } catch (err: any) {
-      // Si fue error de red (Failed to fetch típicamente por 502 Nginx sin CORS)
-      serverStatus.set({
-        isError: true,
-        statusCode: 502,
-        endpoint: url,
-        message: `El servidor central de datos se encuentra temporalmente en mantenimiento o fuera de línea (Error 502 Bad Gateway).`,
-        timestamp: Date.now(),
-      });
-      throw err;
     }
+
+    serverStatus.set({
+      isError: true,
+      statusCode: lastStatusCode || 502,
+      endpoint: url,
+      message: `El servidor central de datos se encuentra temporalmente en mantenimiento o fuera de línea (Error ${lastStatusCode || 502}).`,
+      timestamp: Date.now(),
+    });
+    throw lastError;
   },
 
   institutionEndpoint(path: string): string {
